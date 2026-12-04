@@ -2,7 +2,7 @@
 
 This directory defines the reviewed Camofox/Camoufox container used by the InfluencerResearch Docker runtime.
 
-- Direct dependency: `@askjo/camofox-browser` `1.18.1` from reviewed fork commit `d30058ec52e84c47aee4c903e42f506493f557ef`
+- Direct dependency: `@askjo/camofox-browser` `1.18.1` from reviewed fork commit `3126d8bf37d73d702d21f66ece7247e879854e03`
 - Transitive browser client: `camoufox-js` `0.11.5`
 - Tested Playwright protocol client: `1.64.1` with the locally reproducible, SHA256-locked Juggler compatibility patch based on upstream PR #976.
 - Container Node.js baseline: `v26.13.1`
