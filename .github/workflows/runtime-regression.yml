@@ -170,6 +170,8 @@ jobs:
             'fast-uri': '3.1.9',
             'hono': '4.13.16',
             'ip-address': '10.7.5',
+            'glob': '14.0.7',
+            'minimatch': '11.0.10',
             'qs': '6.17.1',
           };
           const optionalPaths = new Set(['@modelcontextprotocol/sdk', 'fast-uri', 'hono']);
