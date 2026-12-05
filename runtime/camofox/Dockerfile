@@ -1,4 +1,4 @@
-FROM node:26.13.1-trixie-slim
+FROM node:26.14.0-trixie-slim
 
 ARG CAMOUFOX_VERSION=158.0.1
 ARG CAMOUFOX_RELEASE=beta.41
@@ -80,7 +80,13 @@ COPY runtime/camofox/camofox.config.json /app/node_modules/@askjo/camofox-browse
 # Build-only tools and the npm/corepack CLIs are not needed by the running server.
 # Removing them keeps vulnerable package-manager transitive dependencies (for
 # example tar/pacote) out of the final runtime image.
-RUN apt-get purge -y --auto-remove build-essential curl unzip \
+# DSA-6682-1: refresh OpenSSL in the final runtime layer, including cached builds.
+# Require the Debian stable-security fix without pinning out future updates.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends --only-upgrade openssl libssl3t64 \
+    && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' openssl)" ge '3.5.10-1~deb13u1' \
+    && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libssl3t64)" ge '3.5.10-1~deb13u1' \
+    && apt-get purge -y --auto-remove build-essential curl unzip \
     && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
         /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
     && rm -rf /var/lib/apt/lists/* /root/.npm

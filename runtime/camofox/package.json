@@ -6,7 +6,7 @@
     "node": ">=22"
   },
   "dependencies": {
-    "@askjo/camofox-browser": "https://github.com/LurigeLars/camofox-browser/archive/d30058ec52e84c47aee4c903e42f506493f557ef.tar.gz",
+    "@askjo/camofox-browser": "https://github.com/LurigeLars/camofox-browser/archive/41445415037be2efe51e540306e6cb857751c236.tar.gz",
     "impit-linux-x64-gnu": "0.14.9"
   },
   "overrides": {
@@ -16,8 +16,8 @@
     "hono": "4.13.16",
     "ip-address": "10.7.5",
     "qs": "6.17.1",
-    "glob": "14.0.2",
-    "minimatch": "11.0.1",
+    "glob": "14.0.7",
+    "minimatch": "11.0.10",
     "path-scurry": "3.0.0"
   }
 }
