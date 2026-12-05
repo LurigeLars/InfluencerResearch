@@ -28,6 +28,7 @@ $LegacyInstagramPath = Join-Path $SecretDir "instagram_cookies.json"
 $SupervisorConfigPath = Join-Path $env:LOCALAPPDATA "DockerLocalMCP\runtime-supervisor.local.json"
 $SecretHolder = "influencerresearch-secret-holder"
 $RuntimeScriptPath = (Resolve-Path -LiteralPath $PSCommandPath).Path
+. (Join-Path $PSScriptRoot "shared-camofox-image.ps1")
 
 New-Item -ItemType Directory -Force -Path $ConfigDir | Out-Null
 New-Item -ItemType Directory -Force -Path $SecretDir | Out-Null
@@ -461,7 +462,12 @@ function Invoke-ComposeUp([bool]$Build = $true) {
         $buildServices += "camofox-public-proxy"
     }
 
-    Compose -ComposeArgs @($profileArgs + @("build") + $buildServices)
+    $SharedCamofoxPin = Protect-SharedCamofoxImage
+    try {
+        Compose -ComposeArgs @($profileArgs + @("build") + $buildServices)
+    } finally {
+        Remove-RedundantSharedCamofoxPin $SharedCamofoxPin
+    }
 
     $camofoxServices = @("camofox")
     if ($publicProxyConfigured) {
