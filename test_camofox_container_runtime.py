@@ -49,17 +49,17 @@ class CamofoxContainerRuntimeTests(TestCase):
         # npm now records a verified SHA-512 for the immutable GitHub archive.
         # Keep integrity checking enabled instead of stripping this lock metadata.
         self.assertRegex(camofox["integrity"], r"^sha512-[A-Za-z0-9+/]+={0,2}$")
-        self.assertEqual(camofox["dependencies"]["express-rate-limit"], "8.7.4")
+        self.assertEqual(camofox["dependencies"]["express-rate-limit"], "8.7.5")
         self.assertEqual(camofox["dependencies"]["better-sqlite3"], "13.2.0")
         self.assertNotIn("node_modules/@askjo/camofox-browser/node_modules/better-sqlite3", lock["packages"])
         # Resolve the mandatory dependency from the Camofox package context.
         # npm is allowed to nest it; an old optional root copy is omitted by
         # our production `npm ci --omit=optional` and must not be required.
         rate_limit = lock["packages"]["node_modules/@askjo/camofox-browser/node_modules/express-rate-limit"]
-        self.assertEqual(rate_limit["version"], "8.7.4")
+        self.assertEqual(rate_limit["version"], "8.7.5")
         self.assertEqual(
             rate_limit["integrity"],
-            "sha512-LKBXzX700wz3zAGNNmVnjRI5mEbYkLv7UbMI4+9Xa+JPcg2UZh6AgY/2CZh9RrJjFM5ttC/N1lD+KzyFoZITCw==",
+            "sha512-wi+v38cx2EqD0JnhE/e74o5tFqKWUOAPFJIgyEiqJ8v2MNpoOAA3kI2hXYOI+YM+HE5yqbdAlVxm2GqOIeYOgA==",
         )
         self.assertIsNot(rate_limit.get("optional"), True)
         self.assertIs(lock["packages"]["node_modules/express-rate-limit"].get("optional"), True)
