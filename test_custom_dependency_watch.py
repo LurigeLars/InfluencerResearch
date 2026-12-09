@@ -35,6 +35,13 @@ class CustomDependencyWatchTests(unittest.TestCase):
         self.assertEqual(titles, {watch.CAMOUFOX_ISSUE, watch.CAMOFOX_BROWSER_ISSUE})
         self.assertTrue(all(c.kwargs["outdated"] for c in sync_issue.call_args_list))
 
+    def test_release_tag_scheme_accepts_two_part_versions(self) -> None:
+        # v159.0-beta.43 was skipped silently while the scheme required three parts.
+        for tag in ("v159.0-beta.43", "v158.0.1-beta.41"):
+            self.assertRegex(tag, watch.TAG_RE)
+        self.assertNotRegex("v159-beta.43", watch.TAG_RE)
+        self.assertNotRegex("latest", watch.TAG_RE)
+
 
 if __name__ == "__main__":
     unittest.main()

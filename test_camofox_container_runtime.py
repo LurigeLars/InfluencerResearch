@@ -13,12 +13,11 @@ class CamofoxContainerRuntimeTests(TestCase):
     def test_dockerfile_pins_reviewed_runtime_and_skips_dynamic_postinstall(self) -> None:
         text = (BASE / "runtime" / "camofox" / "Dockerfile").read_text(encoding="utf-8")
         self.assertIn("FROM node:26.14.0-trixie-slim", text)
-        self.assertIn("CAMOUFOX_VERSION=158.0.1", text)
-        self.assertIn("CAMOUFOX_RELEASE=beta.41", text)
-        self.assertIn("CAMOUFOX_SHA256=3f2eb1d0451fa58e45e43e55f5e6181565069791ae60c0574f0ceb1f01341c33", text)
-        self.assertIn("CAMOUFOX_PATCHED_OMNI_SHA256=2bad253389292f3009f669401eb8bc3abd615fb7c4e7d9619865f6c75b5c50fa", text)
-        self.assertIn("scripts/compat/patch_juggler_976.py", text)
-        self.assertIn("--expect-sha256", text)
+        self.assertIn("CAMOUFOX_VERSION=159.0", text)
+        self.assertIn("CAMOUFOX_RELEASE=beta.43", text)
+        self.assertIn("CAMOUFOX_SHA256=9315ff337b730b697a17298b37575945036a2607b888759e900bc31f7f910cb2", text)
+        self.assertNotIn("CAMOUFOX_PATCHED_OMNI_SHA256", text)
+        self.assertNotIn("patch_juggler_976.py", text)
         self.assertIn("sha256sum -c -", text)
         self.assertIn("/opt/camoufox/version.json", text)
         self.assertIn("test -d /opt/camoufox/fontconfig", text)
@@ -36,7 +35,7 @@ class CamofoxContainerRuntimeTests(TestCase):
         lock = json.loads(
             (BASE / "runtime" / "camofox" / "package-lock.json").read_text(encoding="utf-8")
         )
-        expected = "https://github.com/LurigeLars/camofox-browser/archive/41445415037be2efe51e540306e6cb857751c236.tar.gz"
+        expected = "https://github.com/LurigeLars/camofox-browser/archive/75953f35d8a28d3d7efda01c2c73db0236068613.tar.gz"
         self.assertEqual(package["dependencies"]["@askjo/camofox-browser"], expected)
         self.assertEqual(lock["packages"][""]["dependencies"]["@askjo/camofox-browser"], expected)
         camofox = lock["packages"]["node_modules/@askjo/camofox-browser"]
@@ -66,7 +65,7 @@ class CamofoxContainerRuntimeTests(TestCase):
         ip_address = lock["packages"]["node_modules/ip-address"]
         self.assertEqual(ip_address["version"], "10.7.5")
         self.assertIsNot(ip_address.get("optional"), True)
-        self.assertEqual(sync.CAMOFOX_CONTAINER_SOURCE_COMMIT, "41445415037be2efe51e540306e6cb857751c236")
+        self.assertEqual(sync.CAMOFOX_CONTAINER_SOURCE_COMMIT, "75953f35d8a28d3d7efda01c2c73db0236068613")
         self.assertEqual(sync.CAMOFOX_CONTAINER_EXPECTED_CAMOFOX_VERSION, "1.18.1")
         self.assertEqual(sync.CAMOFOX_FALLBACK_EXPECTED_CAMOFOX_VERSION, "1.17.0")
 

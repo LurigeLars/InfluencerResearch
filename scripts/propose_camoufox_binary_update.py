@@ -32,7 +32,7 @@ def checked_release(source: str, downloader: str, metadata: dict) -> tuple[str, 
     beta = one_arg(source, "CAMOUFOX_RELEASE")
     amd = one_arg(source, "CAMOUFOX_SHA256_AMD64")
     arm = one_arg(source, "CAMOUFOX_SHA256_ARM64")
-    if not re.fullmatch(r"\d+\.\d+\.\d+", version) or not re.fullmatch(r"beta\.\d+", beta):
+    if not re.fullmatch(r"\d+\.\d+(?:\.\d+)?", version) or not re.fullmatch(r"beta\.\d+", beta):
         raise ValueError("Reviewed Camoufox release tag is invalid")
     if not DIGEST.fullmatch(amd) or not DIGEST.fullmatch(arm):
         raise ValueError("Reviewed Camoufox source digests are invalid")

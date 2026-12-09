@@ -88,6 +88,15 @@ class ApprovedBrowserUpdateTests(unittest.TestCase):
             promote.propose(fork_source(), self.downloader(), official(), SOURCE)
         self.assertEqual(self.docker.read_text(), old)
 
+    def test_accepts_two_part_browser_version(self):
+        source = fork_source().replace("158.0.1", "159.0").replace("beta.41", "beta.43")
+        meta = official()
+        meta["tag_name"] = "v159.0-beta.43"
+        for asset in meta["assets"]:
+            asset["name"] = asset["name"].replace("158.0.1-beta.41", "159.0-beta.43")
+        self.assertTrue(promote.propose(source, self.downloader("159.0-beta.43"), meta, SOURCE))
+        self.assertIn("ARG CAMOUFOX_VERSION=159.0", self.docker.read_text())
+
     def test_rejects_floating_source_refs(self):
         with self.assertRaises(ValueError):
             promote.propose(fork_source(), self.downloader(), official(), "master")
