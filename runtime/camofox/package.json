@@ -6,7 +6,7 @@
     "node": ">=22"
   },
   "dependencies": {
-    "@askjo/camofox-browser": "https://github.com/LurigeLars/camofox-browser/archive/41445415037be2efe51e540306e6cb857751c236.tar.gz",
+    "@askjo/camofox-browser": "https://github.com/LurigeLars/camofox-browser/archive/75953f35d8a28d3d7efda01c2c73db0236068613.tar.gz",
     "impit-linux-x64-gnu": "0.14.9"
   },
   "overrides": {

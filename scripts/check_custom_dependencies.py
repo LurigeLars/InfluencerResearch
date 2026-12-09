@@ -20,7 +20,7 @@ CAMOFOX_BROWSER_BRANCH = "master"
 CAMOUFOX_ISSUE = "Dependency watch: Camoufox upstream release"
 CAMOFOX_BROWSER_ISSUE = "Dependency watch: camofox-browser reviewed pin"
 
-TAG_RE = re.compile(r"^v\d+\.\d+\.\d+-(?:alpha|beta)\.\d+$")
+TAG_RE = re.compile(r"^v\d+\.\d+(?:\.\d+)?-(?:alpha|beta)\.\d+$")
 ARCHIVE_RE = re.compile(
     r"github\.com/LurigeLars/camofox-browser/archive/([0-9a-f]{40})\.tar\.gz$"
 )
