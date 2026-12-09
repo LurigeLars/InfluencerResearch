@@ -6,7 +6,7 @@ name: influencerresearch-public
 services:
   gateway:
     # Reviewed local gateway runtime; never pull this local-only tag from a registry.
-    image: dockerlocal-gateway:node-26.13.1-r2
+    image: dockerlocal-gateway:node-26.15.0-r3
     pull_policy: never
     container_name: influencerresearch-gateway
     command: ["node", "/app/gateway.mjs"]
