@@ -187,11 +187,12 @@ Browser dependency checks use one automatic review path in this repository:
 commit pin and opens at most one draft PR. An existing draft must be reviewed
 before the next update; proposals never deploy images.
 
-The `review-approved-camoufox-browser.yml` workflow is **manual only**, used
-when a newer Camoufox browser binary has first been reviewed and accepted in
-the Camofox fork. The `custom-dependency-watch.yml` issue diagnostic is also
-**manual only**, avoiding duplicate scheduled issue/PR alerts. Both remain
-available through GitHub Actions' **Run workflow** control.
+`review-approved-camoufox-browser.yml` runs weekly (Tuesdays) and proposes a
+draft PR only when the Camoufox browser pin merged in the Camofox fork differs
+from IR's; it never looks at newer upstream releases itself. The
+`custom-dependency-watch.yml` issue diagnostic compares IR's pins with the fork
+and is **manual only**, available through GitHub Actions' **Run workflow**
+control.
 
 The Camofox fork independently monitors upstream changes. Keep
 `scripts/runtime.ps1` for secure DPAPI secret hydration, health-gated recovery,
