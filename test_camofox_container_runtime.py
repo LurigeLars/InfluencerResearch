@@ -21,73 +21,38 @@ class CamofoxContainerRuntimeTests(TestCase):
         self.assertIn("sha256sum -c -", text)
         self.assertIn("/opt/camoufox/version.json", text)
         self.assertIn("test -d /opt/camoufox/fontconfig", text)
-        self.assertIn("npm ci --ignore-scripts", text)
+        self.assertIn("install-fork.sh", text)
+        self.assertIn("/app/node_modules/@askjo/camofox-browser", text)
         self.assertIn("fromCamofox('express-rate-limit')", text)
         self.assertIn("createRequire", text)
         self.assertIn("CAMOFOX_SKIP_DOWNLOAD=1", text)
         self.assertIn("USER node", text)
         self.assertNotIn("releases/latest", text)
 
-    def test_runtime_manifest_pins_patched_camofox_commit(self) -> None:
-        package = json.loads(
-            (BASE / "runtime" / "camofox" / "package.json").read_text(encoding="utf-8")
+    def test_runtime_pins_reviewed_fork_commit(self) -> None:
+        pin = json.loads(
+            (BASE / "runtime" / "camofox" / "fork.json").read_text(encoding="utf-8")
         )
-        lock = json.loads(
-            (BASE / "runtime" / "camofox" / "package-lock.json").read_text(encoding="utf-8")
-        )
-        expected = "https://github.com/LurigeLars/camofox-browser/archive/75953f35d8a28d3d7efda01c2c73db0236068613.tar.gz"
-        self.assertEqual(package["dependencies"]["@askjo/camofox-browser"], expected)
-        self.assertEqual(lock["packages"][""]["dependencies"]["@askjo/camofox-browser"], expected)
-        camofox = lock["packages"]["node_modules/@askjo/camofox-browser"]
-        self.assertEqual(camofox["version"], "1.18.1")
-        self.assertEqual(camofox["resolved"], expected)
-        self.assertEqual(camofox["dependencies"]["playwright-core"], "1.64.1")
-        patched_playwright = lock["packages"].get("node_modules/@askjo/camofox-browser/node_modules/playwright-core") or lock["packages"]["node_modules/playwright-core"]
-        self.assertEqual(patched_playwright["version"], "1.64.1")
-        self.assertTrue(patched_playwright["integrity"].startswith("sha512-"))
-        # npm now records a verified SHA-512 for the immutable GitHub archive.
-        # Keep integrity checking enabled instead of stripping this lock metadata.
-        self.assertRegex(camofox["integrity"], r"^sha512-[A-Za-z0-9+/]+={0,2}$")
-        self.assertEqual(camofox["dependencies"]["express-rate-limit"], "8.7.5")
-        self.assertEqual(camofox["dependencies"]["better-sqlite3"], "13.2.0")
-        self.assertNotIn("node_modules/@askjo/camofox-browser/node_modules/better-sqlite3", lock["packages"])
-        # Resolve the mandatory dependency from the Camofox package context.
-        # npm is allowed to nest it; an old optional root copy is omitted by
-        # our production `npm ci --omit=optional` and must not be required.
-        rate_limit = lock["packages"]["node_modules/@askjo/camofox-browser/node_modules/express-rate-limit"]
-        self.assertEqual(rate_limit["version"], "8.7.5")
-        self.assertEqual(
-            rate_limit["integrity"],
-            "sha512-wi+v38cx2EqD0JnhE/e74o5tFqKWUOAPFJIgyEiqJ8v2MNpoOAA3kI2hXYOI+YM+HE5yqbdAlVxm2GqOIeYOgA==",
-        )
-        self.assertIsNot(rate_limit.get("optional"), True)
-        self.assertIs(lock["packages"]["node_modules/express-rate-limit"].get("optional"), True)
-        ip_address = lock["packages"]["node_modules/ip-address"]
-        self.assertEqual(ip_address["version"], "10.7.5")
-        self.assertIsNot(ip_address.get("optional"), True)
+        self.assertEqual(pin, {
+            "repository": "LurigeLars/camofox-browser",
+            "commit": "75953f35d8a28d3d7efda01c2c73db0236068613",
+        })
+        # IR keeps no npm graph of its own: the fork's lock is the only one.
+        self.assertFalse((BASE / "runtime" / "camofox" / "package-lock.json").exists())
+        self.assertFalse((BASE / "runtime" / "camofox" / "package.json").exists())
         self.assertEqual(sync.CAMOFOX_CONTAINER_SOURCE_COMMIT, "75953f35d8a28d3d7efda01c2c73db0236068613")
         self.assertEqual(sync.CAMOFOX_CONTAINER_EXPECTED_CAMOFOX_VERSION, "1.18.1")
         self.assertEqual(sync.CAMOFOX_FALLBACK_EXPECTED_CAMOFOX_VERSION, "1.17.0")
 
-    def test_runtime_manifest_pins_required_impit_linux_binding(self) -> None:
-        package = json.loads(
-            (BASE / 'runtime' / 'camofox' / 'package.json').read_text(encoding='utf-8')
-        )
-        lock = json.loads(
-            (BASE / 'runtime' / 'camofox' / 'package-lock.json').read_text(encoding='utf-8')
-        )
-        self.assertEqual(package['dependencies']['impit-linux-x64-gnu'], '0.14.9')
-        self.assertEqual(lock['packages']['']['dependencies']['impit-linux-x64-gnu'], '0.14.9')
-        binding = lock['packages']['node_modules/impit-linux-x64-gnu']
-        self.assertEqual(binding['version'], '0.14.9')
-        self.assertEqual(binding['os'], ['linux'])
-        self.assertEqual(binding['cpu'], ['x64'])
-        self.assertIsNot(binding.get('optional'), True)
-
-        dockerfile = (BASE / 'runtime' / 'camofox' / 'Dockerfile').read_text(encoding='utf-8')
-        self.assertIn('--omit=optional', dockerfile)
-        self.assertIn("impit-linux-x64-gnu':'0.14.9", dockerfile)
-        self.assertIn("require('impit')", dockerfile)
+    def test_fork_install_uses_fork_lock_without_lifecycle_scripts(self) -> None:
+        script = (BASE / "runtime" / "camofox" / "install-fork.sh").read_text(encoding="utf-8")
+        self.assertIn("p.repository!=='LurigeLars/camofox-browser'", script)
+        self.assertIn('test "$(git rev-parse HEAD)" = "$commit"', script)
+        self.assertIn("test -f package-lock.json", script)
+        self.assertIn("npm ci --ignore-scripts --omit=dev", script)
+        self.assertNotIn("npm install", script)
+        self.assertIn("CAMOFOX_SKIP_DOWNLOAD=1", script)
+        self.assertIn("require('impit')", script)
 
     def test_compose_is_internal_only_and_hardened(self) -> None:
         text = (BASE / "compose.yaml").read_text(encoding="utf-8")

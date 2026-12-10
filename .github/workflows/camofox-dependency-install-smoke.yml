@@ -31,7 +31,7 @@ jobs:
         run: |
           if [ "$EVENT" != pull_request ]; then echo run=true >> "$GITHUB_OUTPUT"; exit 0; fi
           # The PR merge commit: HEAD^1 is the base, so this diff is exactly the PR's changes.
-          if git diff --quiet HEAD^1 HEAD -- ':(glob)runtime/camofox/package.json' ':(glob)runtime/camofox/package-lock.json' ':(glob)test_camofox_container_runtime.py' ':(glob).github/workflows/camofox-dependency-install-smoke.yml'; then
+          if git diff --quiet HEAD^1 HEAD -- ':(glob)runtime/camofox/fork.json' ':(glob)runtime/camofox/install-fork.sh' ':(glob)test_camofox_container_runtime.py' ':(glob).github/workflows/camofox-dependency-install-smoke.yml'; then
             echo run=false >> "$GITHUB_OUTPUT"
           else
             echo run=true >> "$GITHUB_OUTPUT"
@@ -48,49 +48,18 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '26'
-      - name: Install exact reviewed lock without lifecycle scripts
-        working-directory: runtime/camofox
-        env:
-          CAMOFOX_SKIP_DOWNLOAD: "1"
-        run: npm ci --ignore-scripts --omit=dev --omit=optional --no-audit --no-fund
-      - name: Verify pinned package and patched transitive dependencies
-        working-directory: runtime/camofox
+      - name: Install the pinned fork with its own lock, without lifecycle scripts
+        run: sh runtime/camofox/install-fork.sh runtime/camofox/fork.json "$RUNNER_TEMP/camofox/node_modules/@askjo/camofox-browser"
+      - name: Verify runtime imports from the Camofox package context without launching a browser
+        working-directory: ${{ runner.temp }}/camofox
         run: |
           node - <<'NODE'
-          const fs = require('fs');
-          const path = require('path');
-          const packages = {
-            '@askjo/camofox-browser': '1.18.1',
-            'better-sqlite3': '13.2.0',
-            'camoufox-js': '0.11.5',
-            'impit-linux-x64-gnu': '0.14.9',
-          };
-          for (const [name, expected] of Object.entries(packages)) {
-            const manifest = JSON.parse(fs.readFileSync(path.join('node_modules', ...name.split('/'), 'package.json'), 'utf8'));
-            if (manifest.version !== expected) throw new Error(name + ': ' + manifest.version + ' != ' + expected);
-          }
+          const path = require('node:path');
           const fromCamofox = require('node:module').createRequire(
             path.resolve('node_modules/@askjo/camofox-browser/package.json'));
-          const rateLimit = fromCamofox('express-rate-limit');
-          if (typeof rateLimit.rateLimit !== 'function') throw new Error('Camofox express-rate-limit import failed');
-          const rateManifest = JSON.parse(fs.readFileSync(
-            'node_modules/@askjo/camofox-browser/node_modules/express-rate-limit/package.json', 'utf8'));
-          if (rateManifest.version !== '8.7.5') throw new Error('Camofox nested express-rate-limit version mismatch');
-          NODE
-      - name: Rebuild only the reviewed native dependency
-        working-directory: runtime/camofox
-        env:
-          npm_config_build_from_source: 'true'
-        run: npm rebuild better-sqlite3 --foreground-scripts --no-audit --no-fund
-      - name: Test native SQLite and runtime imports without launching a browser
-        working-directory: runtime/camofox
-        run: |
-          node - <<'NODE'
-          require('impit');
-          const fromCamofox = require('node:module').createRequire(
-            require('node:path').resolve('node_modules/@askjo/camofox-browser/package.json'));
+          fromCamofox('impit');
           if (typeof fromCamofox('express-rate-limit').rateLimit !== 'function') process.exit(2);
-          const Database = require('better-sqlite3');
+          const Database = fromCamofox('better-sqlite3');
           const db = new Database(':memory:');
           if (db.prepare('SELECT 1 AS ok').get().ok !== 1) process.exit(2);
           db.close();

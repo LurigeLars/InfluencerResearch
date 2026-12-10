@@ -38,11 +38,10 @@ jobs:
           reviewed=$(python - <<'PY'
           import json, re
           from pathlib import Path
-          spec = json.loads(Path('runtime/camofox/package.json').read_text())['dependencies']['@askjo/camofox-browser']
-          matched = re.fullmatch(r'https://github[.]com/LurigeLars/camofox-browser/archive/([0-9a-f]{40})[.]tar[.]gz', spec)
-          if not matched:
+          pin = json.loads(Path('runtime/camofox/fork.json').read_text())
+          if pin.get('repository') != 'LurigeLars/camofox-browser' or not re.fullmatch(r'[0-9a-f]{40}', str(pin.get('commit'))):
               raise SystemExit('Runtime fork pin does not match the reviewed immutable source format')
-          print(matched.group(1))
+          print(pin['commit'])
           PY
           )
           summary "Latest fork commit: ${head:0:12}; reviewed IR commit: ${reviewed:0:12}"
@@ -75,12 +74,9 @@ jobs:
           branch="deps/camofox-fork-${SOURCE_SHA:0:12}"
           git checkout -b "$branch"
           python scripts/propose_camofox_source_update.py --candidate-sha "$SOURCE_SHA"
-
-          # Resolve a real npm lock; do not synthesize nested integrity records.
-          # Lifecycle scripts are forbidden in this proposal workflow.
-          (cd runtime/camofox && npm install --package-lock-only --ignore-scripts --no-audit --no-fund)
-          node -e "const p=require('./runtime/camofox/package-lock.json');if(!p.packages['node_modules/@askjo/camofox-browser']?.resolved?.endsWith(process.env.SOURCE_SHA+'.tar.gz'))process.exit(1)"
-          git add runtime/camofox/package.json runtime/camofox/package-lock.json tiktok_camofox_sync.py test_camofox_container_runtime.py runtime/camofox/README.md
+          # The image installs the fork's own package-lock.json at this commit;
+          # IR keeps no separate npm lock to regenerate.
+          git add runtime/camofox/fork.json tiktok_camofox_sync.py test_camofox_container_runtime.py runtime/camofox/README.md
           git diff --cached --quiet && { echo 'No changed files after proposed update' >&2; exit 1; }
 
           git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
@@ -88,7 +84,7 @@ jobs:
           git push origin "HEAD:refs/heads/$branch"
           gh pr create --draft --base main --head "$branch" \
             --title "deps: review Camofox fork ${SOURCE_SHA:0:12}" \
-            --body "Automatic **review-only** source promotion from protected Camofox fork master.\\n\\nPrevious SHA: \`$PREVIOUS_SHA\`\\nCandidate SHA: \`$SOURCE_SHA\`\\n\\nThe runtime manifest, npm lock graph, exact source provenance and test expectations are updated together. Do not merge until native package install, regression, static security-gate and CodeQL are green. Review any changed transitive dependencies. The workflow approves the PR's own checks, which GitHub holds for GITHUB_TOKEN-created PRs. No images are built or deployed and the browser binary stays separately pinned."
+            --body "Automatic **review-only** source promotion from protected Camofox fork master.\\n\\nPrevious SHA: \`$PREVIOUS_SHA\`\\nCandidate SHA: \`$SOURCE_SHA\`\\n\\nThe fork pin, exact source provenance and test expectations are updated together; the image installs the fork's own package-lock.json. Do not merge until native package install, regression, static security-gate and CodeQL are green. The workflow approves the PR's own checks, which GitHub holds for GITHUB_TOKEN-created PRs. No images are built or deployed and the browser binary stays separately pinned."
           approve_held_runs() {
             # GitHub holds pull_request runs of GITHUB_TOKEN-created PRs as
             # action_required. The head is this workflow's own commit on
