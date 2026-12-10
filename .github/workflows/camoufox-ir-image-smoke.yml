@@ -57,7 +57,9 @@ jobs:
       - name: Run the browser as non-root and verify Playwright 1.64 protocol
         run: |
           set -euo pipefail
-          docker run --rm --platform linux/amd64 --entrypoint node ir-camofox-reviewed-candidate \
+          docker run --rm --platform linux/amd64 \
+            --workdir /app/node_modules/@askjo/camofox-browser \
+            --entrypoint node ir-camofox-reviewed-candidate \
             --input-type=module -e '
               import fs from "node:fs";
               import { firefox } from "playwright-core";
