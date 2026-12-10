@@ -1,8 +1,11 @@
 name: Review approved Camoufox browser in IR
 
 on:
-  # A new browser binary requires explicit review of the Camofox fork first.
-  # Keep the candidate workflow available on demand, never auto-deploy.
+  # Follows the browser pin already reviewed and merged in the Camofox fork:
+  # the fork alone tracks upstream Camoufox releases. Weekly, after the
+  # fork's Monday release review; proposes a draft PR, never auto-deploys.
+  schedule:
+    - cron: '47 7 * * 2'
   workflow_dispatch:
 
 permissions:

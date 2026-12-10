@@ -18,7 +18,7 @@ class CustomDependencyWatchTests(unittest.TestCase):
         output = io.StringIO()
         with (
             patch.object(watch, "current_camoufox_tag", return_value="v152.0.4-beta.30"),
-            patch.object(watch, "latest_camoufox_tag", return_value=("v158.0.1-beta.41", "https://example.invalid/browser")),
+            patch.object(watch, "approved_camoufox_tag", return_value=("v158.0.1-beta.41", "https://example.invalid/browser")),
             patch.object(watch, "current_camofox_browser_sha", return_value=sha),
             patch.object(watch, "latest_camofox_browser_sha", return_value=(latest, "https://example.invalid/fork")),
             patch.object(watch, "_token", return_value="test"),

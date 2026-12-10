@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import os
 import re
@@ -14,7 +15,6 @@ ROOT = Path(__file__).resolve().parents[1]
 DOCKERFILE = ROOT / "runtime" / "camofox" / "Dockerfile"
 PACKAGE_JSON = ROOT / "runtime" / "camofox" / "package.json"
 
-CAMOUFOX_REPO = "daijro/camoufox"
 CAMOFOX_BROWSER_REPO = "LurigeLars/camofox-browser"
 CAMOFOX_BROWSER_BRANCH = "master"
 CAMOUFOX_ISSUE = "Dependency watch: Camoufox upstream release"
@@ -55,13 +55,21 @@ def current_camoufox_tag() -> str:
     return f"v{version.group(1)}-{release.group(1)}"
 
 
-def latest_camoufox_tag() -> tuple[str, str]:
-    releases = github_json(f"/repos/{CAMOUFOX_REPO}/releases?per_page=30")
-    for release in releases:
-        tag = str(release.get("tag_name") or "")
-        if not release.get("draft") and TAG_RE.fullmatch(tag):
-            return tag, str(release.get("html_url") or "")
-    raise RuntimeError("No Camoufox browser release matching the reviewed tag scheme")
+def approved_camoufox_tag() -> tuple[str, str]:
+    """Browser pin merged in the Camofox fork, which alone tracks upstream releases."""
+    meta = github_json(
+        f"/repos/{CAMOFOX_BROWSER_REPO}/contents/Dockerfile?ref={CAMOFOX_BROWSER_BRANCH}"
+    )
+    text = base64.b64decode(str(meta.get("content") or "")).decode("utf-8")
+    version = re.search(r"^ARG CAMOUFOX_VERSION=(\S+)$", text, re.MULTILINE)
+    release = re.search(r"^ARG CAMOUFOX_RELEASE=(\S+)$", text, re.MULTILINE)
+    if not version or not release:
+        raise RuntimeError("Camofox fork browser pin could not be parsed")
+    tag = f"v{version.group(1)}-{release.group(1)}"
+    if not TAG_RE.fullmatch(tag):
+        raise RuntimeError("Camofox fork browser pin does not match the reviewed tag scheme")
+    url = f"https://github.com/{CAMOFOX_BROWSER_REPO}/blob/{CAMOFOX_BROWSER_BRANCH}/Dockerfile"
+    return tag, url
 
 
 def current_camofox_browser_sha() -> str:
@@ -110,7 +118,7 @@ def _sync_issue(repository: str, title: str, *, outdated: bool, body: str) -> No
         github_json(
             f"/repos/{repository}/issues/{issue['number']}",
             method="PATCH",
-            body={"body": body + "\n\nStatus: reviewed pin currently matches upstream.", "state": "closed"},
+            body={"body": body + "\n\nStatus: reviewed pin currently matches the Camofox fork.", "state": "closed"},
         )
 
 
@@ -124,7 +132,7 @@ def main() -> int:
     args = parser.parse_args()
 
     current_camoufox = current_camoufox_tag()
-    latest_camoufox, latest_camoufox_url = latest_camoufox_tag()
+    latest_camoufox, latest_camoufox_url = approved_camoufox_tag()
     current_browser = current_camofox_browser_sha()
     latest_browser, latest_browser_url = latest_camofox_browser_sha()
 
@@ -155,10 +163,10 @@ def main() -> int:
             CAMOUFOX_ISSUE,
             outdated=result["camoufox"]["outdated"],
             body=(
-                "A newer Camoufox browser release candidate exists.\n\n"
-                f"- reviewed runtime pin: `{current_camoufox}`\n"
-                f"- newest upstream browser release: `{latest_camoufox}`\n"
-                f"- upstream: {latest_camoufox_url}\n\n"
+                "The Camofox fork approved a different Camoufox browser release.\n\n"
+                f"- IR runtime pin: `{current_camoufox}`\n"
+                f"- Camofox fork pin: `{latest_camoufox}`\n"
+                f"- fork: {latest_camoufox_url}\n\n"
                 "This watcher is signal-only. Promotion requires manual compatibility, "
                 "digest and runtime review; do not auto-merge or auto-deploy."
             ),
