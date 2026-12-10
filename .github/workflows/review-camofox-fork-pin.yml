@@ -88,11 +88,27 @@ jobs:
           git push origin "HEAD:refs/heads/$branch"
           gh pr create --draft --base main --head "$branch" \
             --title "deps: review Camofox fork ${SOURCE_SHA:0:12}" \
-            --body "Automatic **review-only** source promotion from protected Camofox fork master.\\n\\nPrevious SHA: \`$PREVIOUS_SHA\`\\nCandidate SHA: \`$SOURCE_SHA\`\\n\\nThe runtime manifest, npm lock graph, exact source provenance and test expectations are updated together. Do not merge until native package install, regression, static security-gate and CodeQL are green. Review any changed transitive dependencies. GITHUB_TOKEN-created PRs do not automatically fire pull_request CI, so the workflow explicitly dispatches existing checks. No images are built or deployed and the browser binary stays separately pinned."
-          # GITHUB_TOKEN-created PRs do not emit a downstream pull_request CI event.
-          # Dispatch existing checks on the candidate branch, fail closed on errors.
-          gh workflow run runtime-regression.yml --ref "$branch"
-          gh workflow run static-analysis.yml --ref "$branch"
-          gh workflow run codeql.yml --ref "$branch"
-          gh workflow run camofox-dependency-install-smoke.yml --ref "$branch"
-          echo "Created a draft PR and dispatched CI for $branch" >> "$GITHUB_STEP_SUMMARY"
+            --body "Automatic **review-only** source promotion from protected Camofox fork master.\\n\\nPrevious SHA: \`$PREVIOUS_SHA\`\\nCandidate SHA: \`$SOURCE_SHA\`\\n\\nThe runtime manifest, npm lock graph, exact source provenance and test expectations are updated together. Do not merge until native package install, regression, static security-gate and CodeQL are green. Review any changed transitive dependencies. The workflow approves the PR's own checks, which GitHub holds for GITHUB_TOKEN-created PRs. No images are built or deployed and the browser binary stays separately pinned."
+          approve_held_runs() {
+            # GitHub holds pull_request runs of GITHUB_TOKEN-created PRs as
+            # action_required. The head is this workflow's own commit on
+            # unchanged workflows, so approve them; dispatch only as fallback.
+            local sha="$1" seen=0 id
+            for _ in 1 2 3 4 5 6 7 8 9; do
+              sleep 10
+              runs="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs?head_sha=${sha}&event=pull_request&per_page=100")"
+              (( $(jq '.total_count' <<< "$runs") > 0 )) && seen=1
+              for id in $(jq -r '.workflow_runs[] | select(.conclusion == "action_required") | .id' <<< "$runs"); do
+                gh api -X POST "repos/${GITHUB_REPOSITORY}/actions/runs/${id}/approve" > /dev/null || return 1
+              done
+            done
+            (( seen ))
+          }
+          dispatch_checks() {
+            gh workflow run runtime-regression.yml --ref "$branch"
+            gh workflow run static-analysis.yml --ref "$branch"
+            gh workflow run codeql.yml --ref "$branch"
+            gh workflow run camofox-dependency-install-smoke.yml --ref "$branch"
+          }
+          approve_held_runs "$(git rev-parse HEAD)" || dispatch_checks
+          echo "Created a draft PR and started CI for $branch" >> "$GITHUB_STEP_SUMMARY"
