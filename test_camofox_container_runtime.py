@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+import os
+import time
 from unittest import TestCase, main, mock
 
 import tiktok_camofox_sync as sync
@@ -42,7 +44,6 @@ class CamofoxContainerRuntimeTests(TestCase):
         self.assertFalse((BASE / "runtime" / "camofox" / "package.json").exists())
         self.assertEqual(sync.CAMOFOX_CONTAINER_SOURCE_COMMIT, "75953f35d8a28d3d7efda01c2c73db0236068613")
         self.assertEqual(sync.CAMOFOX_CONTAINER_EXPECTED_CAMOFOX_VERSION, "1.18.1")
-        self.assertEqual(sync.CAMOFOX_FALLBACK_EXPECTED_CAMOFOX_VERSION, "1.17.0")
 
     def test_fork_install_uses_fork_lock_without_lifecycle_scripts(self) -> None:
         script = (BASE / "runtime" / "camofox" / "install-fork.sh").read_text(encoding="utf-8")
@@ -227,22 +228,27 @@ class CamofoxContainerRuntimeTests(TestCase):
         finally:
             sync._CAMOFOX_FALLBACK_SERVER = original
 
-    def test_stopped_legacy_runtime_is_not_healthy(self) -> None:
-        class StoppedProc:
-            def poll(self) -> int:
-                return 1
+    def test_legacy_local_mode_is_rejected(self) -> None:
+        with mock.patch.dict(os.environ, {"INFLUENCER_RESEARCH_CAMOFOX_MODE": "legacy_local"}):
+            with mock.patch.object(sync, "_ensure_container_camofox_server") as ensure:
+                with self.assertRaisesRegex(RuntimeError, "must be 'container'"):
+                    sync._ensure_fallback_server(deadline=time.monotonic() + 1.0)
+                ensure.assert_not_called()
 
+    def test_unknown_runtime_handle_is_not_healthy(self) -> None:
         original = sync._CAMOFOX_FALLBACK_SERVER
-        sync._CAMOFOX_FALLBACK_SERVER = {
-            "runtime_mode": "legacy_local",
-            "proc": StoppedProc(),
-        }
+        sync._CAMOFOX_FALLBACK_SERVER = {"runtime_mode": "legacy_local"}
         try:
             with mock.patch.object(sync, "_fallback_health") as fallback_health:
                 self.assertIsNone(sync.health())
                 fallback_health.assert_not_called()
         finally:
             sync._CAMOFOX_FALLBACK_SERVER = original
+
+    def test_legacy_host_runtime_code_is_gone(self) -> None:
+        text = (BASE / "tiktok_camofox_sync.py").read_text(encoding="utf-8")
+        self.assertNotIn("camofox-poc", text)
+        self.assertNotIn("_verify_fallback_camofox_runtime", text)
 
 
 if __name__ == "__main__":

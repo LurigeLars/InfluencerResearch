@@ -3,25 +3,19 @@ from __future__ import annotations
 import argparse
 import contextlib
 import atexit
-import base64
-import hashlib
 import json
 import os
 import re
-import secrets
 import socket
-import shutil
 import subprocess
 import sys
 import time
-import tempfile
 import threading
-import tarfile
 import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from typing import Any, Callable
 
 import camofox_container as camofox_container_config
@@ -34,54 +28,10 @@ APP_VERSION = "0.8.12"
 CONTENT_EXTRACTION_VERSION = 1
 MIN_ANALYSIS_TRANSCRIPT_WORDS = 8
 MIN_ANALYSIS_TRANSCRIPT_CHARS = 48
-CAMOFOX_FALLBACK_EXPECTED_NODE_VERSION = "v22.23.2"
-CAMOFOX_FALLBACK_EXPECTED_CAMOFOX_VERSION = "1.17.0"
 CAMOFOX_CONTAINER_EXPECTED_CAMOFOX_VERSION = "1.18.1"
-CAMOFOX_FALLBACK_EXPECTED_CAMOUFOX_JS_VERSION = "0.11.5"
-CAMOFOX_FALLBACK_EXPECTED_GIT_BLOBS = {
-    "package.json": "11dc4ab85830d21042dd38dd8be997deb60ac008",
-    "camofox.config.json": "da28c876d8864f3f25e44a2dc813c48e1e82ed9f",
-    "server.js": "ddee8624516ae414a5cb835ebc4741825b437989",
-    "lib/auth.js": "9f3985b01c41d41e10cfa48ca15224ac47ad58c1",
-    "lib/config.js": "4c86f82f5acd564c299bf1fbed3c811ecb079a40",
-    "lib/downloads.js": "83cd9a6b93d67a12d81f67d77a4a440f497d899b",
-    "lib/persistence.js": "c8c6ffc70bdbac6c8b453ef1c91b6fbc88aded66",
-    "lib/plugins.js": "282eeb37e434bb384b77916fbe15c1c44bf9dbf6",
-    "lib/launcher.js": "faa50e51a94abdd6c817c116b43542287ef6f039",
-    "lib/camoufox-executable.js": "3fd06e95bd328a81843c2af2dc22f7bc7e73a41a",
-    "plugins/persistence/index.js": "7c5199d3b00c39325b660699581f4298a334808e",
-}
-CAMOFOX_FALLBACK_SOURCE_COMMIT = "389c996ae3c7d42e539295a336ee6f975847f066"
+CAMOFOX_CONTAINER_EXPECTED_CAMOUFOX_JS_VERSION = "0.11.5"
 CAMOFOX_CONTAINER_SOURCE_COMMIT = "75953f35d8a28d3d7efda01c2c73db0236068613"
-CAMOUFOX_JS_SOURCE_COMMIT = "3fe80d8448653d8dc1a2c186c7506f89e74c4ed4"
-CAMOFOX_ACCEPTED_ROOT_PACKAGE_NAME = "influencerresearch-camofox-runtime"
-CAMOFOX_ACCEPTED_ROOT_DEPENDENCIES = {
-    "@askjo/camofox-browser": CAMOFOX_FALLBACK_EXPECTED_CAMOFOX_VERSION,
-}
-CAMOFOX_ACCEPTED_NPM_ARTIFACTS = {
-    "@askjo/camofox-browser": {
-        "version": "1.17.0",
-        "resolved": "https://registry.npmjs.org/@askjo/camofox-browser/-/camofox-browser-1.17.0.tgz",
-        "integrity": "sha512-avH15oUZ0gRReQQQVSQHfJYbERz+5ZhP97LpxGvfWgdj6rWpYUjSX5inzZv+bTHS3yKy2yAoqO+E5d8UZzXC9A==",
-        "package_rel": "@askjo/camofox-browser",
-    },
-    "camoufox-js": {
-        "version": "0.11.5",
-        "resolved": "https://registry.npmjs.org/camoufox-js/-/camoufox-js-0.11.5.tgz",
-        "integrity": "sha512-N7lZazKop9V+KZNcNlCa6unhachjXOSD4ZVo8L8dQ+PULMV810/8p1F3fu8wRWX4fvcsee1kUFyXRv3GxSzg0w==",
-        "package_rel": "camoufox-js",
-    },
-}
-CAMOUFOX_BROWSER_VERSION_JSON_SHA256 = "a8ef0d628309b9f86ba9cef4daa3cf5abdf217bbb0a48949f1de57769eac130a"
 CAMOUFOX_BROWSER_VERSION_FIELDS = {"version": "152.0.4", "release": "beta.28"}
-CAMOUFOX_BROWSER_EXECUTABLE_SHA256 = {
-    "camoufox.exe": "ca931ff2b79aa4f4c66b9fae38693eeff7f700cbcd0704f2f8c45268b447065e",
-    "nmhproxy.exe": "3c57ba30fe979a979940ca10727da61cd6e5b4e6ffae6e4fd1d7a81713f1bf3b",
-    "plugin-container.exe": "182f723cedcaa3ca05dee37835eb555b7ca7200afa52d8e7a266feeef1359a23",
-    "private_browsing.exe": "66220b91c9181f109aef95a98d3420365f17577662ff4e02abc0f802b5de5050",
-    "desktop-launcher/desktop-launcher.exe": "23f0f0b22a570ae71b5e550564a7fd87eb68b7979f0b219299a422d358e62373",
-}
-
 _CAMOFOX_FALLBACK_SERVER: dict[str, Any] | None = None
 _CAMOFOX_PUBLIC_PROXY_STATE: dict[str, dict[str, Any] | None] = {"server": None}
 _CAMOFOX_PROXY_USERS: set[str] = set()
@@ -460,12 +410,7 @@ def request_json(method: str, path: str, body: dict | None = None, timeout: int 
     return final_result
 
 def _runtime_is_available(server: dict[str, Any] | None) -> bool:
-    if not server:
-        return False
-    if server.get("runtime_mode") in {"container", "container_proxy"}:
-        return True
-    proc = server.get("proc")
-    return proc is not None and proc.poll() is None
+    return bool(server) and server.get("runtime_mode") in {"container", "container_proxy"}
 
 
 def health() -> dict | None:
@@ -480,20 +425,15 @@ def health() -> dict | None:
 
 
 def _server_public_status(server: dict[str, Any], *, started: bool) -> dict[str, Any]:
-    runtime_mode = str(server.get("runtime_mode") or "legacy_local")
     return {
         "started": started,
         "health": _fallback_health(server, deadline=time.monotonic() + 3.0),
-        "note": "docker_container" if runtime_mode == "container" else "constrained_process_owned",
-        "runtime_mode": runtime_mode,
+        "note": "docker_container",
+        "runtime_mode": str(server.get("runtime_mode") or "container"),
         "port": int(server["port"]),
         "bind_host": urllib.parse.urlparse(str(server["base_url"])).hostname,
         "access_key_required": True,
-        "source_commit": (
-            CAMOFOX_CONTAINER_SOURCE_COMMIT
-            if runtime_mode == "container"
-            else CAMOFOX_FALLBACK_SOURCE_COMMIT
-        ),
+        "source_commit": CAMOFOX_CONTAINER_SOURCE_COMMIT,
     }
 
 
@@ -514,7 +454,7 @@ def start_server() -> dict:
 
 
 def stop_server(*, deadline: float | None = None) -> None:
-    """Release this run's Camofox handle; legacy-local mode also stops its process."""
+    """Release this run's Camofox handle and the TikTok run lock."""
     end = deadline if deadline is not None else time.monotonic() + 8.0
     try:
         _stop_fallback_server(force=False, deadline=end)
@@ -873,239 +813,6 @@ def published_iso(info: dict) -> str | None:
     return None
 
 
-def _git_blob_sha1(path: Path) -> str:
-    raw = path.read_bytes()
-    prefix = f"blob {len(raw)}\0".encode("ascii")
-    return hashlib.sha1(prefix + raw).hexdigest()
-
-
-def _sha256_file(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
-
-
-def _trusted_local_appdata() -> Path:
-    if os.name == "nt":
-        return (Path.home() / "AppData" / "Local").resolve()
-    return (Path.home() / ".local" / "share").resolve()
-
-
-def _npm_cache_candidates() -> list[Path]:
-    out: list[Path] = []
-    home = Path.home().resolve()
-    out.append(_trusted_local_appdata() / "npm-cache")
-    out.append(home / ".npm")
-    unique: list[Path] = []
-    seen: set[str] = set()
-    for path in out:
-        key = str(path).casefold()
-        if key not in seen:
-            seen.add(key)
-            unique.append(path)
-    return unique
-
-
-def _npm_cached_tarball(integrity: str) -> Path:
-    algorithm, encoded = integrity.split("-", 1)
-    if algorithm.lower() != "sha512":
-        raise RuntimeError(f"Unsupported npm integrity algorithm: {algorithm}")
-    expected = base64.b64decode(encoded, validate=True)
-    hex_digest = expected.hex()
-    for cache in _npm_cache_candidates():
-        path = (
-            cache / "_cacache" / "content-v2" / "sha512"
-            / hex_digest[:2] / hex_digest[2:4] / hex_digest[4:]
-        )
-        if not path.is_file():
-            continue
-        actual = hashlib.sha512(path.read_bytes()).digest()
-        if actual != expected:
-            raise RuntimeError(f"npm cache integrity mismatch: {path}")
-        return path
-    raise RuntimeError("Accepted npm artifact is not present in the local content-addressable cache")
-
-
-def _tarball_file_hashes(tarball: Path) -> dict[str, str]:
-    out: dict[str, str] = {}
-    with tarfile.open(tarball, mode="r:gz") as archive:
-        for member in archive.getmembers():
-            if member.isdir():
-                continue
-            parts = PurePosixPath(member.name).parts
-            if not parts or parts[0] != "package" or len(parts) == 1:
-                raise RuntimeError(f"Unexpected npm tar member: {member.name}")
-            rel = "/".join(parts[1:])
-            if member.issym() or member.islnk():
-                raise RuntimeError(f"Symlink/hardlink not accepted in npm artifact: {rel}")
-            if not member.isfile():
-                raise RuntimeError(f"Unexpected npm artifact member type: {rel}")
-            handle = archive.extractfile(member)
-            if handle is None:
-                raise RuntimeError(f"Unable to read npm artifact member: {rel}")
-            out[rel] = hashlib.sha256(handle.read()).hexdigest()
-    return out
-
-
-def _installed_package_file_hashes(package_root: Path) -> dict[str, str]:
-    out: dict[str, str] = {}
-    for path in package_root.rglob("*"):
-        rel_path = path.relative_to(package_root)
-        if rel_path.parts and rel_path.parts[0] == "node_modules":
-            continue
-        rel = rel_path.as_posix()
-        if path.is_symlink():
-            raise RuntimeError(f"Unexpected symlink in installed npm artifact: {rel}")
-        if path.is_file():
-            out[rel] = _sha256_file(path)
-    return out
-
-
-def _verify_installed_npm_artifact(local: Path, name: str, spec: dict[str, str]) -> dict[str, Any]:
-    lock = json.loads((local / "package-lock.json").read_text(encoding="utf-8"))
-    lock_key = "node_modules/" + str(spec["package_rel"])
-    entry = (lock.get("packages") or {}).get(lock_key)
-    if not isinstance(entry, dict):
-        raise RuntimeError(f"Missing accepted lock entry for {name}")
-    for field in ("version", "resolved", "integrity"):
-        if entry.get(field) != spec[field]:
-            raise RuntimeError(f"Lock provenance mismatch for {name}.{field}")
-
-    tarball = _npm_cached_tarball(str(spec["integrity"]))
-    expected_tree = _tarball_file_hashes(tarball)
-    package_root = local / "node_modules" / Path(str(spec["package_rel"]))
-    if not package_root.is_dir():
-        raise RuntimeError(f"Installed npm package missing: {name}")
-    installed_tree = _installed_package_file_hashes(package_root)
-    if installed_tree != expected_tree:
-        missing = sorted(set(expected_tree) - set(installed_tree))[:5]
-        extra = sorted(set(installed_tree) - set(expected_tree))[:5]
-        changed = sorted(
-            key for key in set(expected_tree) & set(installed_tree)
-            if expected_tree[key] != installed_tree[key]
-        )[:5]
-        raise RuntimeError(
-            f"Installed npm artifact tree mismatch for {name}: "
-            f"missing={missing}, extra={extra}, changed={changed}"
-        )
-    return {
-        "version": spec["version"],
-        "integrity": spec["integrity"],
-        "file_count": len(expected_tree),
-        "cache_tarball_sha512": hashlib.sha512(tarball.read_bytes()).hexdigest(),
-    }
-
-
-def _verify_camoufox_browser_cache() -> dict[str, Any]:
-    cache = _trusted_local_appdata() / "camoufox" / "camoufox" / "Cache"
-    version_path = cache / "version.json"
-    if not version_path.is_file():
-        raise RuntimeError(f"Camoufox version.json missing at {version_path}")
-    if _sha256_file(version_path) != CAMOUFOX_BROWSER_VERSION_JSON_SHA256:
-        raise RuntimeError("Camoufox version.json hash mismatch")
-    version_obj = json.loads(version_path.read_text(encoding="utf-8"))
-    for key, expected in CAMOUFOX_BROWSER_VERSION_FIELDS.items():
-        if str(version_obj.get(key)) != expected:
-            raise RuntimeError(f"Camoufox browser {key} mismatch: {version_obj.get(key)!r}")
-    verified: dict[str, str] = {}
-    for relative, expected in CAMOUFOX_BROWSER_EXECUTABLE_SHA256.items():
-        path = cache / Path(relative)
-        if not path.is_file():
-            raise RuntimeError(f"Camoufox browser executable missing: {relative}")
-        actual = _sha256_file(path)
-        if actual != expected:
-            raise RuntimeError(f"Camoufox browser executable hash mismatch: {relative}")
-        verified[relative] = actual
-    return {"version": dict(CAMOUFOX_BROWSER_VERSION_FIELDS), "executables": verified}
-
-
-def _verify_camofox_root_manifests(local: Path) -> dict[str, Any]:
-    package_path = local / "package.json"
-    lock_path = local / "package-lock.json"
-    try:
-        package = json.loads(package_path.read_text(encoding="utf-8-sig"))
-        lock = json.loads(lock_path.read_text(encoding="utf-8-sig"))
-    except (OSError, json.JSONDecodeError) as exc:
-        raise RuntimeError(f"Unable to read CamoFox runtime manifests: {exc}") from exc
-
-    if not isinstance(package, dict) or not isinstance(lock, dict):
-        raise RuntimeError("CamoFox runtime manifests must be JSON objects")
-    if package.get("name") != CAMOFOX_ACCEPTED_ROOT_PACKAGE_NAME:
-        raise RuntimeError(f"Unexpected CamoFox root package name: {package.get('name')!r}")
-    if package.get("private") is not True:
-        raise RuntimeError("CamoFox root package must remain private")
-    if package.get("dependencies") != CAMOFOX_ACCEPTED_ROOT_DEPENDENCIES:
-        raise RuntimeError("CamoFox root dependencies differ from accepted baseline")
-    if lock.get("lockfileVersion") != 3:
-        raise RuntimeError(f"Unexpected CamoFox package-lock version: {lock.get('lockfileVersion')!r}")
-
-    root_entry = (lock.get("packages") or {}).get("")
-    if not isinstance(root_entry, dict):
-        raise RuntimeError("CamoFox package-lock root entry missing")
-    if root_entry.get("name") != CAMOFOX_ACCEPTED_ROOT_PACKAGE_NAME:
-        raise RuntimeError(f"Unexpected CamoFox package-lock root name: {root_entry.get('name')!r}")
-    if root_entry.get("dependencies") != CAMOFOX_ACCEPTED_ROOT_DEPENDENCIES:
-        raise RuntimeError("CamoFox package-lock root dependencies differ from accepted baseline")
-
-    return {
-        "package_name": CAMOFOX_ACCEPTED_ROOT_PACKAGE_NAME,
-        "dependencies": dict(CAMOFOX_ACCEPTED_ROOT_DEPENDENCIES),
-        "lockfile_version": 3,
-    }
-
-
-def _verify_fallback_camofox_runtime(local: Path) -> dict[str, Any]:
-    manifests = _verify_camofox_root_manifests(local)
-
-    package_root = local / "node_modules" / "@askjo" / "camofox-browser"
-    if not package_root.is_dir():
-        raise RuntimeError(f"CamoFox package missing at {package_root}")
-
-    # Retain exact reviewed-source anchors while the full installed npm artifacts
-    # are independently matched byte-for-byte to their accepted cached tarballs.
-    source_anchors: dict[str, str] = {}
-    for relative, expected_blob in CAMOFOX_FALLBACK_EXPECTED_GIT_BLOBS.items():
-        path = package_root / relative
-        if not path.is_file():
-            raise RuntimeError(f"CamoFox provenance file missing: {relative}")
-        actual_blob = _git_blob_sha1(path)
-        if actual_blob != expected_blob:
-            raise RuntimeError(f"CamoFox source provenance mismatch for {relative}: {actual_blob}")
-        source_anchors[relative] = actual_blob
-
-    npm_artifacts = {
-        name: _verify_installed_npm_artifact(local, name, spec)
-        for name, spec in CAMOFOX_ACCEPTED_NPM_ARTIFACTS.items()
-    }
-    browser = _verify_camoufox_browser_cache()
-
-    node = shutil.which("node")
-    if not node:
-        raise RuntimeError("Node executable not found for CamoFox runtime")
-    node_version = subprocess.run(
-        [node, "--version"], capture_output=True, text=True, timeout=10,
-        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-        shell=False,
-    )
-    if node_version.returncode != 0:
-        raise RuntimeError("Unable to verify Node runtime for CamoFox")
-    actual_node_version = (node_version.stdout or "").strip()
-    if actual_node_version != CAMOFOX_FALLBACK_EXPECTED_NODE_VERSION:
-        raise RuntimeError(f"Unexpected Node runtime: {actual_node_version!r}")
-
-    return {
-        "node_version": actual_node_version,
-        "source_commit": CAMOFOX_FALLBACK_SOURCE_COMMIT,
-        "camoufox_js_source_commit": CAMOUFOX_JS_SOURCE_COMMIT,
-        "source_anchors": source_anchors,
-        "npm_artifacts": npm_artifacts,
-        "browser": browser,
-        "manifests": manifests,
-    }
-
-
 def _remaining_timeout(deadline: float, cap: float | None = None) -> float:
     remaining = deadline - time.monotonic()
     if remaining <= 0:
@@ -1115,78 +822,6 @@ def _remaining_timeout(deadline: float, cap: float | None = None) -> float:
     if remaining <= 0:
         raise TimeoutError("CamoFox fallback total per-video time budget exhausted")
     return remaining
-
-
-def _sleep_with_deadline(deadline: float, seconds: float) -> None:
-    remaining = _remaining_timeout(deadline)
-    time.sleep(min(seconds, remaining))
-    _remaining_timeout(deadline)
-
-
-def _allocate_loopback_port() -> int:
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
-        sock.bind(("127.0.0.1", 0))
-        return int(sock.getsockname()[1])
-
-
-def _safe_fallback_server_env(
-    *,
-    root: Path,
-    port: int,
-    access_key: str,
-    admin_key: str,
-) -> dict[str, str]:
-    allowed_parent = {
-        "PATH", "PATHEXT", "SYSTEMROOT", "WINDIR", "COMSPEC", "SYSTEMDRIVE",
-        "USERPROFILE", "HOMEDRIVE", "HOMEPATH", "HOME", "LOCALAPPDATA",
-        "APPDATA", "PROGRAMDATA", "PROGRAMFILES", "PROGRAMFILES(X86)",
-    }
-    env = {
-        key: value
-        for key, value in os.environ.items()
-        if key.upper() in allowed_parent and value
-    }
-
-    tmp_dir = root / "tmp"
-    profile_dir = root / "profiles"
-    cookies_dir = root / "cookies-empty"
-    traces_dir = root / "traces"
-    for path in (tmp_dir, profile_dir, cookies_dir, traces_dir):
-        path.mkdir(parents=True, exist_ok=True)
-
-    env.update({
-        "TEMP": str(tmp_dir),
-        "TMP": str(tmp_dir),
-        "CAMOFOX_PORT": str(port),
-        "CAMOFOX_BIND_HOST": "127.0.0.1",
-        "CAMOFOX_ACCESS_KEY": access_key,
-        "CAMOFOX_ADMIN_KEY": admin_key,
-        "CAMOFOX_PROFILE_DIR": str(profile_dir),
-        "CAMOFOX_COOKIES_DIR": str(cookies_dir),
-        "CAMOFOX_TRACES_DIR": str(traces_dir),
-        "CAMOFOX_CRASH_REPORT_ENABLED": "false",
-        "CAMOFOX_CRASH_REPORT_URL": "",
-        "SENTRY_DSN": "",
-        "PROMETHEUS_ENABLED": "false",
-        "NODE_ENV": "production",
-        "BROWSER_IDLE_TIMEOUT_MS": "60000",
-        "SESSION_TIMEOUT_MS": "60000",
-        "TAB_INACTIVITY_MS": "60000",
-        "NO_PROXY": "127.0.0.1,localhost",
-        "no_proxy": "127.0.0.1,localhost",
-    })
-    banned_upper = {
-        "CAMOUFOX_EXECUTABLE", "CAMOUFOX_EXECUTABLE_PATH", "CAMOFOX_EXECUTABLE_PATH",
-        "PROXY_STRATEGY", "PROXY_PROVIDER", "PROXY_HOST", "PROXY_PORT", "PROXY_PORTS",
-        "PROXY_USERNAME", "PROXY_PASSWORD", "PROXY_BACKCONNECT_HOST",
-        "PROXY_BACKCONNECT_PORT", "PROXY_COUNTRY", "PROXY_STATE", "PROXY_CITY",
-        "PROXY_ZIP", "PROXY_SESSION_DURATION_MINUTES", "HTTP_PROXY", "HTTPS_PROXY",
-        "ALL_PROXY", "GITHUB_TOKEN",
-    }
-    for key in list(env):
-        if key.upper() in banned_upper:
-            env.pop(key, None)
-    return env
 
 
 def _fallback_request_json(
@@ -1254,114 +889,11 @@ def _fallback_health(server: dict[str, Any], *, deadline: float) -> dict | None:
         return None
 
 
-def _is_windows_runtime() -> bool:
-    return os.name == "nt"
-
-
-def _taskkill_owned_process(proc: subprocess.Popen[Any], timeout: float) -> None:
-    if proc.poll() is not None:
-        return
-    if timeout <= 0:
-        with contextlib.suppress(Exception):
-            proc.kill()
-        return
-    if os.name == "nt":
-        try:
-            subprocess.run(
-                ["taskkill", "/PID", str(proc.pid), "/T", "/F"],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                timeout=timeout,
-                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-                shell=False,
-            )
-        except Exception:
-            with contextlib.suppress(Exception):
-                proc.kill()
-    else:
-        with contextlib.suppress(Exception):
-            proc.kill()
-
-
-def _remove_owned_root_strict(root: Path, *, deadline: float) -> None:
-    last_error: Exception | None = None
-    while root.exists():
-        _remaining_timeout(deadline)
-        proc = subprocess.Popen(
-            [
-                sys.executable,
-                "-c",
-                "import shutil,sys; shutil.rmtree(sys.argv[1])",
-                str(root),
-            ],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.PIPE,
-            text=True,
-            env=_safe_local_worker_env(),
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-            shell=False,
-        )
-        try:
-            _, stderr = proc.communicate(timeout=_remaining_timeout(deadline))
-        except subprocess.TimeoutExpired as exc:
-            _taskkill_owned_process(proc, deadline - time.monotonic())
-            raise TimeoutError("CamoFox owned-root cleanup exceeded deadline") from exc
-        if proc.returncode == 0 and not root.exists():
-            return
-        last_error = RuntimeError((stderr or "path still exists").strip()[-1000:])
-        if time.monotonic() >= deadline:
-            break
-        _sleep_with_deadline(deadline, min(0.1, max(0.01, deadline - time.monotonic())))
-    detail = f"{type(last_error).__name__}: {last_error}" if last_error else "path still exists"
-    raise RuntimeError(f"CamoFox fallback owned temp root remains after teardown: {detail}") from last_error
-
-
 def _stop_fallback_server(*, force: bool = False, deadline: float | None = None) -> None:
+    """Forget the Camofox container handle; the container itself keeps running."""
     global _CAMOFOX_FALLBACK_SERVER
-    server = _CAMOFOX_FALLBACK_SERVER
     _CAMOFOX_FALLBACK_SERVER = None
-    if not server:
-        return
 
-    if server.get("runtime_mode") == "container":
-        return
-
-    proc = server.get("proc")
-    root = Path(server["root"])
-    hard_end = deadline if deadline is not None else time.monotonic() + 8.0
-
-    # On Windows, kill the dedicated Node process tree while the parent PID still
-    # owns its Camoufox children. A graceful /stop can let the Node parent exit
-    # before descendant browser processes release handles under the isolated root.
-    if _is_windows_runtime() and proc is not None and proc.poll() is None:
-        _taskkill_owned_process(proc, hard_end - time.monotonic())
-    else:
-        if proc is not None and proc.poll() is None and not force:
-            with contextlib.suppress(Exception):
-                _fallback_request_json(
-                    server,
-                    "POST",
-                    "/stop",
-                    deadline=hard_end,
-                    timeout_cap=2.0,
-                    token=server["admin_key"],
-                )
-        if proc is not None and proc.poll() is None:
-            remaining = min(2.0, hard_end - time.monotonic())
-            if remaining > 0:
-                try:
-                    proc.wait(timeout=remaining)
-                except Exception:
-                    _taskkill_owned_process(proc, hard_end - time.monotonic())
-            else:
-                _taskkill_owned_process(proc, 0.0)
-
-    log_handle = server.get("log_handle")
-    if log_handle:
-        with contextlib.suppress(Exception):
-            log_handle.close()
-
-    _remove_owned_root_strict(root, deadline=hard_end)
 
 def _atexit_stop_server() -> None:
     with contextlib.suppress(Exception):
@@ -1389,7 +921,7 @@ def _ensure_container_camofox_server(*, deadline: float) -> dict[str, Any]:
             "runtime_mode": "container",
             "source_commit": CAMOFOX_CONTAINER_SOURCE_COMMIT,
             "camofox_version": CAMOFOX_CONTAINER_EXPECTED_CAMOFOX_VERSION,
-            "camoufox_js_version": CAMOFOX_FALLBACK_EXPECTED_CAMOUFOX_JS_VERSION,
+            "camoufox_js_version": CAMOFOX_CONTAINER_EXPECTED_CAMOUFOX_JS_VERSION,
             "browser": dict(CAMOUFOX_BROWSER_VERSION_FIELDS),
         },
     }
@@ -1460,7 +992,7 @@ def _ensure_public_proxy_server(*, deadline: float) -> dict[str, Any]:
             "runtime_mode": "container_proxy",
             "source_commit": CAMOFOX_CONTAINER_SOURCE_COMMIT,
             "camofox_version": CAMOFOX_CONTAINER_EXPECTED_CAMOFOX_VERSION,
-            "camoufox_js_version": CAMOFOX_FALLBACK_EXPECTED_CAMOUFOX_JS_VERSION,
+            "camoufox_js_version": CAMOFOX_CONTAINER_EXPECTED_CAMOUFOX_JS_VERSION,
             "browser": dict(CAMOUFOX_BROWSER_VERSION_FIELDS),
         },
     }
@@ -1501,124 +1033,21 @@ def _ensure_fallback_server(*, deadline: float) -> dict[str, Any]:
         .strip()
         .casefold()
     )
-    if mode == "container":
-        current = _CAMOFOX_FALLBACK_SERVER
-        if (
-            current
-            and current.get("runtime_mode") == "container"
-            and _fallback_health(current, deadline=deadline)
-        ):
-            return current
-        server = _ensure_container_camofox_server(deadline=deadline)
-        _CAMOFOX_FALLBACK_SERVER = server
-        return server
-    if mode != "legacy_local":
+    if mode != "container":
         raise RuntimeError(
-            "INFLUENCER_RESEARCH_CAMOFOX_MODE must be 'container' or 'legacy_local'"
+            "INFLUENCER_RESEARCH_CAMOFOX_MODE must be 'container'; "
+            "the legacy host-local Camofox runtime was removed"
         )
     current = _CAMOFOX_FALLBACK_SERVER
     if (
         current
-        and current["proc"].poll() is None
+        and current.get("runtime_mode") == "container"
         and _fallback_health(current, deadline=deadline)
     ):
         return current
-    if current:
-        _stop_fallback_server(force=True, deadline=deadline)
-
-    local = _trusted_local_appdata() / "InfluencerResearch" / "camofox-poc"
-    provenance = _verify_fallback_camofox_runtime(local)
-    package_root = local / "node_modules" / "@askjo" / "camofox-browser"
-    node = shutil.which("node")
-    if not node:
-        raise RuntimeError("Node executable not found for CamoFox fallback")
-
-    root = Path(tempfile.mkdtemp(prefix="InfluencerResearch-B042-camofox-fallback-"))
-    port = _allocate_loopback_port()
-    access_key = secrets.token_urlsafe(32)
-    admin_key = secrets.token_urlsafe(32)
-    env = _safe_fallback_server_env(
-        root=root, port=port, access_key=access_key, admin_key=admin_key
-    )
-    log_path = root / "camofox-fallback.log"
-    log_handle = open(log_path, "ab", buffering=0)
-    try:
-        proc = subprocess.Popen(
-            [node, str(package_root / "server.js")],
-            cwd=str(package_root),
-            stdout=log_handle,
-            stderr=subprocess.STDOUT,
-            env=env,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-            shell=False,
-        )
-    except Exception:
-        log_handle.close()
-        raise
-    server: dict[str, Any] = {
-        "proc": proc,
-        "root": root,
-        "tmp_dir": root / "tmp",
-        "profile_dir": root / "profiles",
-        "cookies_dir": root / "cookies-empty",
-        "base_url": f"http://127.0.0.1:{port}",
-        "port": port,
-        "access_key": access_key,
-        "admin_key": admin_key,
-        "log_handle": log_handle,
-        "runtime_mode": "legacy_local",
-        "provenance": provenance,
-    }
+    server = _ensure_container_camofox_server(deadline=deadline)
     _CAMOFOX_FALLBACK_SERVER = server
-
-    try:
-        while _remaining_timeout(deadline) > 0:
-            if proc.poll() is not None:
-                raise RuntimeError(
-                    "Constrained CamoFox fallback server exited during startup"
-                )
-            if _fallback_health(server, deadline=deadline):
-                break
-            _sleep_with_deadline(deadline, 0.2)
-
-        unauth = urllib.request.Request(
-            f"{server['base_url']}/tabs?userId=b042-auth-probe",
-            method="GET",
-            headers={"Accept": "application/json"},
-        )
-        try:
-            with _NO_PROXY_OPENER.open(
-                unauth, timeout=_remaining_timeout(deadline, 2.0)
-            ):
-                raise RuntimeError(
-                    "CamoFox fallback access-key gate is not enforced"
-                )
-        except urllib.error.HTTPError as exc:
-            if exc.code != 401:
-                raise RuntimeError(
-                    f"Unexpected unauthenticated CamoFox status: {exc.code}"
-                ) from exc
-
-        _fallback_request_json(
-            server,
-            "GET",
-            "/tabs?userId=b042-auth-probe",
-            deadline=deadline,
-            timeout_cap=2.0,
-        )
-        return server
-    except Exception:
-        _stop_fallback_server(force=True, deadline=deadline)
-        raise
-
-
-def _safe_local_worker_env() -> dict[str, str]:
-    allowed = {
-        "PATH", "PATHEXT", "SYSTEMROOT", "WINDIR", "COMSPEC", "SYSTEMDRIVE",
-        "USERPROFILE", "HOMEDRIVE", "HOMEPATH", "HOME", "LOCALAPPDATA",
-        "APPDATA", "PROGRAMDATA", "PROGRAMFILES", "PROGRAMFILES(X86)",
-    }
-    return {k: v for k, v in os.environ.items() if k.upper() in allowed and v}
+    return server
 
 
 def download_one(url: str, video_dir: Path) -> dict:
