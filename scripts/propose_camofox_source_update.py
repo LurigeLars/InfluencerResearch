@@ -12,14 +12,11 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-PACKAGE = ROOT / "runtime" / "camofox" / "package.json"
-LOCK = ROOT / "runtime" / "camofox" / "package-lock.json"
+PIN = ROOT / "runtime" / "camofox" / "fork.json"
 SYNC = ROOT / "tiktok_camofox_sync.py"
 TEST = ROOT / "test_camofox_container_runtime.py"
 README = ROOT / "runtime" / "camofox" / "README.md"
-ARCHIVE_PATTERN = re.compile(
-    r"^https://github[.]com/LurigeLars/camofox-browser/archive/([0-9a-f]{40})[.]tar[.]gz$"
-)
+FORK_REPOSITORY = "LurigeLars/camofox-browser"
 
 
 def _replace_pinned_sha(path: Path, old: str, new: str) -> None:
@@ -32,33 +29,26 @@ def _replace_pinned_sha(path: Path, old: str, new: str) -> None:
 def update_pin(new: str) -> bool:
     if not re.fullmatch("[0-9a-f]{40}", new):
         raise ValueError("Upstream pin must be a full, lowercase SHA-1 commit id")
-    package = json.loads(PACKAGE.read_text(encoding="utf-8"))
-    old_spec = package["dependencies"]["@askjo/camofox-browser"]
-    match = ARCHIVE_PATTERN.fullmatch(old_spec)
-    if not match:
-        raise ValueError("Camofox dependency is not an immutable approved fork archive")
-    previous = match.group(1)
+    pin = json.loads(PIN.read_text(encoding="utf-8"))
+    if pin.get("repository") != FORK_REPOSITORY:
+        raise ValueError("Camofox pin does not name the approved fork")
+    previous = str(pin.get("commit") or "")
+    if not re.fullmatch("[0-9a-f]{40}", previous):
+        raise ValueError("Camofox pin is not an immutable fork commit")
     if previous == new:
         return False
-
-    lock = json.loads(LOCK.read_text(encoding="utf-8"))
-    if lock["packages"][""]["dependencies"]["@askjo/camofox-browser"] != old_spec:
-        raise ValueError("Package manifest and lock root are already out of sync")
-    if lock["packages"]["node_modules/@askjo/camofox-browser"]["resolved"] != old_spec:
-        raise ValueError("Nested lock entry does not match reviewed source")
 
     # Validate EVERY expected occurrence before writing any file.
     for path in (SYNC, TEST, README):
         if previous not in path.read_text(encoding="utf-8"):
             raise ValueError(f"Cannot locate old pin in {path.relative_to(ROOT)}")
 
-    package["dependencies"]["@askjo/camofox-browser"] = old_spec.replace(previous, new)
-    PACKAGE.write_text(json.dumps(package, indent=2) + "\n", encoding="utf-8")
+    pin["commit"] = new
+    PIN.write_text(json.dumps(pin, indent=2) + "\n", encoding="utf-8")
     for path in (SYNC, TEST, README):
         _replace_pinned_sha(path, previous, new)
-    # npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-    # runs after this script. Do NOT manually mutate nested package data:
-    # npm must resolve and integrity-check the transitive dependency graph.
+    # The fork's own package-lock.json is installed at build time; IR keeps no
+    # separate dependency graph to regenerate.
     return True
 
 

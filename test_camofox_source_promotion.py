@@ -18,21 +18,15 @@ class CamofoxSourcePromotionTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         root = Path(self.temp.name)
-        self.package = root / "package.json"
-        self.lock = root / "package-lock.json"
+        self.pin = root / "fork.json"
         self.sync = root / "sync.py"
         self.test = root / "runtime.test.py"
         self.readme = root / "README.md"
-        archive = f"https://github.com/LurigeLars/camofox-browser/archive/{OLD}.tar.gz"
-        self.package.write_text(json.dumps({"dependencies": {"@askjo/camofox-browser": archive}}))
-        self.lock.write_text(json.dumps({"packages": {
-            "": {"dependencies": {"@askjo/camofox-browser": archive}},
-            "node_modules/@askjo/camofox-browser": {"resolved": archive}
-        }}))
+        self.pin.write_text(json.dumps({"repository": "LurigeLars/camofox-browser", "commit": OLD}))
         for path in (self.sync, self.test, self.readme):
             path.write_text(f"Reviewed source {OLD}.\n")
         self.paths = {
-            "PACKAGE": self.package, "LOCK": self.lock,
+            "PIN": self.pin,
             "SYNC": self.sync, "TEST": self.test, "README": self.readme,
             "ROOT": root,
         }
@@ -43,26 +37,24 @@ class CamofoxSourcePromotionTests(unittest.TestCase):
     def test_replaces_all_reviewed_source_references_only(self):
         self.assertTrue(promote.update_pin(NEW))
         self.assertFalse(promote.update_pin(NEW))
-        self.assertIn(NEW, self.package.read_text())
+        self.assertEqual(json.loads(self.pin.read_text())["commit"], NEW)
         for path in (self.sync, self.test, self.readme):
             self.assertIn(NEW, path.read_text())
             self.assertNotIn(OLD, path.read_text())
-        # npm must regenerate this; the helper must NOT fabricate lock integrity.
-        self.assertIn(OLD, self.lock.read_text())
 
     def test_rejects_bad_sha_without_modifying_files(self):
-        original = self.package.read_text()
+        original = self.pin.read_text()
         with self.assertRaises(ValueError):
             promote.update_pin("master")
-        self.assertEqual(self.package.read_text(), original)
+        self.assertEqual(self.pin.read_text(), original)
 
-    def test_rejects_inconsistent_lock_without_writes(self):
-        self.lock.write_text("{}")
-        original = self.package.read_text()
-        with self.assertRaises((ValueError, KeyError)):
+    def test_rejects_foreign_repository_without_writes(self):
+        self.pin.write_text(json.dumps({"repository": "jo-inc/camofox-browser", "commit": OLD}))
+        original = self.pin.read_text()
+        with self.assertRaises(ValueError):
             promote.update_pin(NEW)
-        self.assertEqual(self.package.read_text(), original)
-
+        self.assertEqual(self.pin.read_text(), original)
+        self.assertIn(OLD, self.sync.read_text())
 
 if __name__ == "__main__":
     unittest.main()

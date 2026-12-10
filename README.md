@@ -506,7 +506,7 @@ The migration refuses to run while the retired Windows request bridge still exis
 
 ## Camofox baseline
 
-The Camofox dependency tree is tracked in `runtime/camofox/package.json` and `runtime/camofox/package-lock.json`.
+The Camofox server is pinned to a reviewed commit of the LurigeLars/camofox-browser fork in `runtime/camofox/fork.json`; its dependency tree comes from the fork's own `package-lock.json` at that commit.
 
 The reviewed container baseline is:
 
@@ -532,7 +532,7 @@ Use only accounts, content and automation flows you are authorized to access, an
 - [faster-whisper](https://github.com/SYSTRAN/faster-whisper) — transcription
 - [imageio-ffmpeg](https://github.com/imageio/imageio-ffmpeg) — FFmpeg integration
 
-Pinned versions are defined in `requirements.txt`, `requirements_tiktok_impersonation.lock.txt` and `runtime/camofox/package-lock.json`.
+Pinned versions are defined in `requirements.txt`, `requirements_tiktok_impersonation.lock.txt` and `runtime/camofox/fork.json` (via the fork's `package-lock.json`).
 
 The repository intentionally contains no legacy `.bat` entrypoints.
 

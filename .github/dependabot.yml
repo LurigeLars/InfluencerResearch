@@ -42,11 +42,8 @@ updates:
         patterns: ["*"]
         update-types: ["minor", "patch"]
 
-  # Reviewed Node runtime for Camofox Browser. Updates require manual review; Dependabot only proposes them.
-  - package-ecosystem: "npm"
-    directory: "/runtime/camofox"
-    multi-ecosystem-group: weekly-dependencies
-    patterns: ["*"]
+  # The Camofox Node runtime installs the fork's own package-lock.json
+  # (runtime/camofox/fork.json); its npm updates belong to the fork's Dependabot.
 
   # Third-party GitHub Actions, including commit-SHA-pinned actions.
   - package-ecosystem: "github-actions"

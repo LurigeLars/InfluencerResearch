@@ -10,7 +10,7 @@ This directory defines the reviewed Camofox/Camoufox container used by the Influ
 - Reviewed fork adds bounded sanitized live observability via per-tab `/network` and `/console` routes; headers, cookies and request/response bodies are not exposed.
 - Direct browser sessions also use the reviewed IPv6-aware, fail-closed SSRF guard; private/local destinations remain blocked by default.
 
-`package-lock.json` is the project-specific reviewed runtime baseline resolved from the exact commit-pinned Camofox tarball above. The lockfile records the artifact integrity; it is not a byte-for-byte copy of upstream's development lockfile.
+`fork.json` pins the reviewed fork repository and commit. The image installs the fork at that exact commit with the fork's own `package-lock.json` (`install-fork.sh`), so dependency updates are reviewed once in the fork and not repeated here.
 
 The Docker build disables npm lifecycle scripts during dependency resolution, explicitly builds the required `better-sqlite3` native binding, and bakes the exact reviewed Linux Camoufox release into the image after verifying the release artifact. The dynamic Camofox postinstall browser fetch is not used.
 

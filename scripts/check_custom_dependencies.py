@@ -13,7 +13,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DOCKERFILE = ROOT / "runtime" / "camofox" / "Dockerfile"
-PACKAGE_JSON = ROOT / "runtime" / "camofox" / "package.json"
+FORK_PIN = ROOT / "runtime" / "camofox" / "fork.json"
 
 CAMOFOX_BROWSER_REPO = "LurigeLars/camofox-browser"
 CAMOFOX_BROWSER_BRANCH = "master"
@@ -21,9 +21,6 @@ CAMOUFOX_ISSUE = "Dependency watch: Camoufox upstream release"
 CAMOFOX_BROWSER_ISSUE = "Dependency watch: camofox-browser reviewed pin"
 
 TAG_RE = re.compile(r"^v\d+\.\d+(?:\.\d+)?-(?:alpha|beta)\.\d+$")
-ARCHIVE_RE = re.compile(
-    r"github\.com/LurigeLars/camofox-browser/archive/([0-9a-f]{40})\.tar\.gz$"
-)
 
 
 def _token() -> str:
@@ -73,12 +70,11 @@ def approved_camoufox_tag() -> tuple[str, str]:
 
 
 def current_camofox_browser_sha() -> str:
-    package = json.loads(PACKAGE_JSON.read_text(encoding="utf-8"))
-    spec = str(package["dependencies"]["@askjo/camofox-browser"])
-    match = ARCHIVE_RE.search(spec)
-    if not match:
-        raise RuntimeError("Reviewed camofox-browser archive pin could not be parsed")
-    return match.group(1)
+    pin = json.loads(FORK_PIN.read_text(encoding="utf-8"))
+    commit = str(pin.get("commit") or "")
+    if pin.get("repository") != CAMOFOX_BROWSER_REPO or not re.fullmatch(r"[0-9a-f]{40}", commit):
+        raise RuntimeError("Reviewed camofox-browser fork pin could not be parsed")
+    return commit
 
 
 def latest_camofox_browser_sha() -> tuple[str, str]:

@@ -18,6 +18,7 @@ RUN apt-get update \
         fonts-liberation \
         fonts-noto-color-emoji \
         fontconfig \
+        git \
         libasound2 \
         libdbus-glib-1-2 \
         libegl1 \
@@ -41,16 +42,14 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
-COPY runtime/camofox/package.json runtime/camofox/package-lock.json ./
+COPY runtime/camofox/fork.json runtime/camofox/install-fork.sh /tmp/camofox-fork/
 
-# Disable every lifecycle script during dependency resolution. Keep unrelated
-# optional dependencies omitted; the required impit Linux binding is a direct
-# runtime dependency. Build only better-sqlite3 from source.
-RUN npm ci --ignore-scripts --omit=dev --omit=optional --no-audit --no-fund \
-    && npm_config_build_from_source=true npm rebuild better-sqlite3 --foreground-scripts --no-audit --no-fund \
-    && node -e "const fs=require('fs');const path=require('path');const expected={'@askjo/camofox-browser':'1.18.1','camoufox-js':'0.11.5','impit-linux-x64-gnu':'0.14.9'};for(const [name,version] of Object.entries(expected)){const p=path.join('/app/node_modules',...name.split('/'),'package.json');const actual=JSON.parse(fs.readFileSync(p,'utf8')).version;if(actual!==version)throw new Error(name+': expected '+version+', got '+actual);}" \
-    && node -e "const path=require('node:path');const {createRequire}=require('node:module');const fromCamofox=createRequire(path.join(process.cwd(),'node_modules/@askjo/camofox-browser/package.json'));require('impit');fromCamofox('express-rate-limit');" \
-    && node -e "const Database=require('better-sqlite3');const db=new Database(':memory:');if(db.prepare('select 1 as ok').get().ok!==1)process.exit(2);db.close();"
+# Install the pinned Camofox fork commit with the fork's own package-lock.json at
+# the path the Compose services start (node_modules/@askjo/camofox-browser).
+# Lifecycle scripts are disabled; only better-sqlite3 is built from source.
+RUN sh /tmp/camofox-fork/install-fork.sh /tmp/camofox-fork/fork.json /app/node_modules/@askjo/camofox-browser \
+    && node -e "const path=require('node:path');const {createRequire}=require('node:module');const fromCamofox=createRequire(path.join(process.cwd(),'node_modules/@askjo/camofox-browser/package.json'));fromCamofox('impit');fromCamofox('express-rate-limit');" \
+    && rm -rf /tmp/camofox-fork /root/.npm
 
 # The npm package's postinstall fetch is intentionally not used because it is
 # dynamic. Bake the exact reviewed Camoufox Linux bundle and verify its release digest.
@@ -80,7 +79,7 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends --only-upgrade openssl libssl3t64 \
     && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' openssl)" ge '3.5.10-1~deb13u1' \
     && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libssl3t64)" ge '3.5.10-1~deb13u1' \
-    && apt-get purge -y --auto-remove build-essential curl unzip \
+    && apt-get purge -y --auto-remove build-essential curl git unzip \
     && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
         /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
     && rm -rf /var/lib/apt/lists/* /root/.npm
