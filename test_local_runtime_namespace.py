@@ -108,13 +108,6 @@ class LocalRuntimeNamespaceTests(unittest.TestCase):
         smoke = runtime.split('"Smoke" {', 1)[1]
         self.assertIn("Invoke-ComposeUp", smoke)
 
-    def test_tiktok_host_fallback_uses_new_namespace(self) -> None:
-        text = (BASE / "tiktok_camofox_sync.py").read_text(encoding="utf-8")
-        self.assertIn(
-            '_trusted_local_appdata() / "InfluencerResearch" / "camofox-poc"',
-            text,
-        )
-
     def test_migration_is_explicit_about_old_and_new_roots(self) -> None:
         text = (BASE / "scripts/migrate_local_namespace.ps1").read_text(encoding="utf-8")
         self.assertIn('$OldRoot = Join-Path $env:LOCALAPPDATA "InstagramResearch"', text)

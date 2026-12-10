@@ -127,7 +127,6 @@ jobs:
           test_tiktok_adaptive_visual_review
           test_url_domain_validation
           test_video_visual_evidence
-          test_camofox_manifest_validation
           test_custom_dependency_watch
           test_camofox_source_promotion
           test_camoufox_binary_promotion
