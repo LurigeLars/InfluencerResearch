@@ -37,12 +37,12 @@ class CamofoxContainerRuntimeTests(TestCase):
         )
         self.assertEqual(pin, {
             "repository": "LurigeLars/camofox-browser",
-            "commit": "75953f35d8a28d3d7efda01c2c73db0236068613",
+            "commit": "3762706cd1a9c8af635a9b86c67e1e15dc756ddd",
         })
         # IR keeps no npm graph of its own: the fork's lock is the only one.
         self.assertFalse((BASE / "runtime" / "camofox" / "package-lock.json").exists())
         self.assertFalse((BASE / "runtime" / "camofox" / "package.json").exists())
-        self.assertEqual(sync.CAMOFOX_CONTAINER_SOURCE_COMMIT, "75953f35d8a28d3d7efda01c2c73db0236068613")
+        self.assertEqual(sync.CAMOFOX_CONTAINER_SOURCE_COMMIT, "3762706cd1a9c8af635a9b86c67e1e15dc756ddd")
         self.assertEqual(sync.CAMOFOX_CONTAINER_EXPECTED_CAMOFOX_VERSION, "1.18.1")
 
     def test_fork_install_uses_fork_lock_without_lifecycle_scripts(self) -> None:
